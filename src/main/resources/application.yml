@@ -1,0 +1,49 @@
+server:
+  port: 8070
+  error:
+    include-message: always
+
+spring:
+  application:
+    name: mr-risk
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 45MB
+  datasource:
+    url: jdbc:h2:mem:mrRiskDB
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+  ai:
+    openai:
+      api-key: 
+      chat:
+        options:
+          model: ${OPENAI_MODEL:gpt-4.1-mini}
+          temperature: 0.1
+
+mrrisk:
+  risk:
+    default-annual-interest-rate: 12.0
+    default-tenure-months: 36
+    bank-weight: 0.65
+    equity-weight: 0.35
+  stock-data:
+    max-age-days: 30
+
+logging:
+  level:
+    com.mrrisk: INFO
+    org.hibernate.SQL: WARN
