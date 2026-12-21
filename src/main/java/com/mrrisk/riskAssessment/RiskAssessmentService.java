@@ -36,7 +36,7 @@ public class RiskAssessmentService {
                 equityStatementData,
                 new LoanRequest(
                         customer.getLoanAmount(),customer.getAnnualInterestRate(),
-                        customer.getTenureMonths(),customer.getMonthlyEmi()
+                        customer.getTenureMonths(),customer.getMonthlyEmi(), customer.getLoanType()
                 ),
                 customer.getAnnualInterestRate(),
                 customer.getTenureMonths());

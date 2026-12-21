@@ -25,7 +25,7 @@ public class LoanRiskSupervisor {
                                    BigDecimal resolvedRate, int resolvedTenure) {
         BigDecimal emi=request.monthlyEmi()!=null?request.monthlyEmi():LoanMath.emi(request.loanAmount(),resolvedRate,resolvedTenure);
 
-        StatementRiskResult bank = statementAgent.assessRisk(bankStatementData,request.loanAmount(),emi);
+        StatementRiskResult bank = statementAgent.assessRisk(bankStatementData,request.loanAmount(),emi, request.loanType());
         EquityRiskResult equity = equityAgent.assessRisk(equityStatementData,request.loanAmount());
 
         double totalWeight=bankWeight+equityWeight;

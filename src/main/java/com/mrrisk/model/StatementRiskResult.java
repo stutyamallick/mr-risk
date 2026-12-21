@@ -17,5 +17,6 @@ public record StatementRiskResult(
         int monthsAnalysed,
         int positiveSavingsMonths,
         List<String> keyFindings,
-        String briefSummary) {
+        String briefSummary,
+        BigDecimal detectedMonthlyRent) {
 }

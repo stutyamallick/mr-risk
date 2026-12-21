@@ -10,5 +10,5 @@ public record LoanRequest(
         @NotNull @DecimalMin("1.00") BigDecimal loanAmount,
         @DecimalMin("0.00") BigDecimal annualInterestRate,
         @Min(1) @Max(360) Integer tenureMonths,
-        BigDecimal monthlyEmi) {
+        BigDecimal monthlyEmi, String loanType) {
 }
