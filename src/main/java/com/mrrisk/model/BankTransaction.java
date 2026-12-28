@@ -9,5 +9,7 @@ public record BankTransaction(
         BigDecimal amount,
         String direction,
         String category,
-        String accountTransferHint) {
+        String accountTransferHint,
+        String subcategory,
+        String recurrence) {
 }

@@ -8,6 +8,7 @@ import com.mrrisk.service.LoanMath;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 import org.springframework.stereotype.Component;
@@ -24,12 +25,27 @@ public class StatementRiskAgent {
         if (statement.transactions() == null || statement.transactions().isEmpty())
             throw new IllegalArgumentException("No bank transactions could be extracted.");
 
+        YearMonth firstMonth = null;
+        YearMonth lastMonth = null;
+        for (BankTransaction tx : statement.transactions()) {
+            if (tx.date() == null || tx.amount() == null || tx.direction() == null)
+                continue;
+            YearMonth month = YearMonth.from(tx.date());
+            if (firstMonth == null || month.isBefore(firstMonth)) firstMonth = month;
+            if (lastMonth == null || month.isAfter(lastMonth)) lastMonth = month;
+        }
+
+        int monthCount = firstMonth == null ? 0 : Math.toIntExact(ChronoUnit.MONTHS.between(firstMonth, lastMonth) + 1);
         Map<YearMonth, MonthTotals> months = new TreeMap<>();
+        if(firstMonth != null){
+            for (YearMonth month = firstMonth; !month.isAfter(lastMonth); month = month.plusMonths(1))
+                months.put(month, new MonthTotals());
+        }
         BigDecimal lastBalance = statement.closingBalance();
 
         // ---- Begin RENT detection ----
         List<BigDecimal> candidateRents = new ArrayList<>();
-        Map<YearMonth, BigDecimal> monthlyRentMap = new HashMap<>();
+
         for (BankTransaction tx : statement.transactions()) {
             // This is robust: scans for category, or narration hint
             String category = tx.category() == null ? "" : tx.category().toLowerCase(Locale.ROOT);
@@ -41,8 +57,6 @@ public class StatementRiskAgent {
                 // Only nonzero rent
                 if (tx.amount() != null && tx.amount().compareTo(BigDecimal.ZERO) > 0) {
                     candidateRents.add(tx.amount());
-                    YearMonth ym = YearMonth.from(tx.date());
-                    monthlyRentMap.put(ym, tx.amount());
                 }
             }
         }
@@ -66,6 +80,8 @@ public class StatementRiskAgent {
         // ---- End RENT detection ----
 
         // --- Populate monthly totals (remove rent from outflow if needed) ---
+        BigDecimal occasionalOutflow = BigDecimal.ZERO;
+        Map<String, BigDecimal> categoryOutFlow = new TreeMap<>();
         for (BankTransaction tx : statement.transactions()) {
             if (tx.date() == null || tx.amount() == null || tx.direction() == null)
                 continue;
@@ -76,12 +92,12 @@ public class StatementRiskAgent {
             String transfer = tx.accountTransferHint() == null ? "UNKNOWN" : tx.accountTransferHint().trim().toUpperCase(Locale.ROOT);
             boolean ownTransfer = transfer.equals("OWN_ACCOUNT");
             boolean saving = category.equals("INVESTMENT") || category.equals("SAVINGS") || category.equals("INVESTMENT_TRANSFER");
+            boolean occasional = "OCCASIONAL".equalsIgnoreCase(tx.recurrence());
 
             // Rent-skipping for home loan logic (for non-investment outflow)
             boolean isRentTx = false;
-            BigDecimal thisRent = monthlyRentMap.get(month);
             if (category.contains("RENT") ||
-                    (tx.description() != null && tx.description().toUpperCase(Locale.ROOT).contains("RENT")) ) {
+                    (tx.description() != null && tx.description().toUpperCase(Locale.ROOT).contains("RENT"))) {
                 isRentTx = true;
             }
 
@@ -94,23 +110,27 @@ public class StatementRiskAgent {
                     if ("HOME".equalsIgnoreCase(loanType) && isRentTx) {
                         // skip it in risk outflow
                     } else {
-                        m.outflow = m.outflow.add(tx.amount());
+                        categoryOutFlow.merge(category, tx.amount(), BigDecimal::add);
+                        if(occasional) occasionalOutflow = occasionalOutflow.add(tx.amount());
+                        else m.outflow = m.outflow.add(tx.amount());
                     }
                 }
             }
         }
 
-        BigDecimal totalIncome = BigDecimal.ZERO, totalOutflow = BigDecimal.ZERO, totalInvestments = BigDecimal.ZERO, totalSavingCapacity = BigDecimal.ZERO;
+        BigDecimal totalIncome = BigDecimal.ZERO, totalOutflow = BigDecimal.ZERO, totalInvestments = BigDecimal.ZERO;
+        BigDecimal totalSavingCapacity = BigDecimal.ZERO;
         int positiveMonths = 0;
+        BigDecimal monthlyOccasionalOutflow = divide(occasionalOutflow, monthCount);
         for (MonthTotals m : months.values()) {
-            BigDecimal capacity = m.income.subtract(m.outflow);
+            BigDecimal capacity = m.income.subtract(m.outflow).subtract(monthlyOccasionalOutflow);
             if (capacity.signum() > 0) positiveMonths++;
             totalIncome = totalIncome.add(m.income);
             totalOutflow = totalOutflow.add(m.outflow);
             totalInvestments = totalInvestments.add(m.investments);
             totalSavingCapacity = totalSavingCapacity.add(capacity);
         }
-        int monthCount = months.size();
+        totalOutflow = totalOutflow.add(occasionalOutflow);
         BigDecimal avgIncome = divide(totalIncome, monthCount);
         BigDecimal avgOutflow = divide(totalOutflow, monthCount);
         BigDecimal avgInvestments = divide(totalInvestments, monthCount);
@@ -132,6 +152,12 @@ public class StatementRiskAgent {
         findings.add("Average monthly income: " + avgIncome + "; average monthly non-investment outflow: " + avgOutflow + ".");
         findings.add("Average monthly investment contributions counted as savings: " + avgInvestments + "; total monthly savings capacity: " + avgSavings + ".");
 
+        for (Map.Entry<String, BigDecimal> entry : categoryOutFlow.entrySet())
+            findings.add("Average monthly " + entry.getKey() + " outflow: " + divide(entry.getValue(), monthCount) + ".");
+        if(occasionalOutflow.signum() > 0)
+            findings.add("Occasional/infrequent outflows totaling " + occasionalOutflow + " were spear across " + monthCount +
+                    " observed statement month(s) (" + monthlyOccasionalOutflow + " per month).");
+
         if (detectedMonthlyRent != null && detectedMonthlyRent.signum() > 0)
             findings.add("Detected regular rent payment: " + detectedMonthlyRent + " per month. " +
                     ("HOME".equalsIgnoreCase(loanType) ? "Rent excluded from disposable outflow on risk assessment as it will cease after buying a house." :
@@ -152,6 +178,7 @@ public class StatementRiskAgent {
         return new StatementRiskResult(score, LoanMath.band(score), avgIncome, avgOutflow, avgInvestments, avgSavings, proposedEmi,
                 emiCoverage, lastBalance, balanceCoverage, monthCount, positiveMonths, findings, summary, detectedMonthlyRent); // pass rent
     }
+
     private static BigDecimal divide(BigDecimal a, int n) {
         return n == 0 ? BigDecimal.ZERO : a.divide(BigDecimal.valueOf(n), 2, RoundingMode.HALF_UP);
     }

@@ -20,7 +20,7 @@ public class DocumentNormalizerService {
                     yyyy-MM-dd|description|amount|DEBIT
                     yyyy-MM-dd|description|amount|CREDIT
 
-                    Use positive absolute amounts. Preserve dates and descriptions.
+                    Use positive absolute amounts. Preserve dates and detailed merchant/reference descriptions so transaction can eb categorized later.
                     Exclude balance/summary rows and do not invent data.
                     Determine debit or credit only when clear. Skip ambiguous rows.
                     Do not include headers, markdown, commentary or code fences.

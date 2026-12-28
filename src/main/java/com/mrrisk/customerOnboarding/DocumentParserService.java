@@ -13,9 +13,18 @@ public class DocumentParserService {
     }
 
     public String extractBankDataJson(String pdfText) {
-        String schema = "{\"accountHolder\":\"string or null\",\"currency\":\"INR\",\"openingBalance\":0,\"closingBalance\":0,\"transactions\":[{\"date\":\"yyyy-MM-dd\",\"description\":\"...\",\"amount\":0,\"direction\":\"CREDIT or DEBIT\",\"category\":\"SALARY|TRANSFER|INVESTMENT|SAVINGS|RENT|EMI|UTILITY|FOOD|SHOPPING|HEALTH|TRAVEL|CASH|OTHER\",\"accountTransferHint\":\"OWN_ACCOUNT|EXTERNAL|UNKNOWN\"}]}";
+        String schema = "{\"accountHolder\":\"string or null\",\"currency\":\"INR\",\"openingBalance\":0,\"closingBalance\":0,\"transactions\":[{\"date\":\"yyyy-MM-dd\",\"description\":\"...\",\"amount\":0,\"direction\":\"CREDIT or DEBIT\",\"category\":\"SALARY|TRANSFER|INVESTMENT|SAVINGS|RENT|EMI|UTILITIES|GROCERIES|DINING|SHOPPING|HEALTHCARE|TRANSPORT|TRAVEL|EDUCATION|INSURANCE|TAX|CASH_WITHDRAWAL|SUBSCRIPTION|PERSONAL_CARE|OTHER\",\"subcategory\":\"specific merchant or purpose, or UNKNOWN\",\"accountTransferHint\":\"OWN_ACCOUNT|EXTERNAL|UNKNOWN\",\"recurrence\":\"REGULAR_MONTHLY|OCCASIONAL|EXTERNAL|UNKNOWN\"}]}";
         return askForJson("BANK_STATEMENT", schema, pdfText,
-                "Extract every transaction. Amount must be positive; direction carries debit/credit. Classify SIP, mutual fund, shares, RD and savings deposits as INVESTMENT or SAVINGS, not consumption. Identify likely own-account transfers where evidence exists; never infer missing amounts or dates. Return JSON only.");
+                """
+                        Extract every transaction and categorize it a specifically as the schema allows.
+                        Use subcategory for a recognizable merchant or purpose (for example, dining; restaurant; travel: hotel or airfare), otherwise UNKNOWN.
+                        Set recurrence to REGULAR_MONTHLY only when repeated transactions or statement evidence supports a monthly obligation/income;
+                        use OCCASIONAL for one-off or infrequent items (such as a single trip), and UNKNOWN when is insufficient.
+                        Do not inder recurrence from category alone. AMount must be positive; direction carrier=s debit/credit. Classify SIP, mutual fund, shares,
+                        RD and savings deposits as INVESTMENT or SAVINGS, not consumption.
+                        Identify likely own-account transfer where evidence exists; never infer missing amount or dates.
+                        Return JSON only.
+                        """);
 
     }
 
